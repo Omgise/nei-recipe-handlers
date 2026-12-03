@@ -73,6 +73,11 @@ FastClasspathScanner 2.21 会被 shadow 进 jar（不重定位、不裁剪），
 |---|---|---|
 | Garden Cloche Backport (`gardencloche`) | `gardencloche.cloche` | `GardenClocheRegistry.plantHandlers` 里每一组种子/土壤/产物；该模组从不向 NEI 暴露配方 |
 
+> 内置的 `vanilla.craftingTable` / `vanilla.furnace` 是给**原版 NEI** 用的——原版 NEI 的
+> `ShapedRecipeHandler` 没有分类元数据，需要这个模组接管。GTNH 的 NEI 自带这两个分类并自己发
+> `registerHandlerInfo`（日志里能看到 `... from NotEnoughItems`），所以配 GTNH 时这两个是重复的，
+> 整合包里整类关掉即可（`recipehandlers.vanilla` 的 `Disable all recipe handlers in this category`）。
+
 ## 五、分类图标的补全（HandlerInfoFiller）
 
 NEI 的画法：tab 外观来自 `HandlerInfo`，来源只有三个——NEI jar 里的
