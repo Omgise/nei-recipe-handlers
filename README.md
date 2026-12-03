@@ -92,17 +92,37 @@ NEI 的画法：tab 外观来自 `HandlerInfo`，来源只有三个——NEI jar
    例如 Immersive Engineering 电弧炉那一排指向 `terrafirmacraftplus:item.Bronze Ingot`——
    这个包没有 TFC，`setItem` 静默失败，于是有 mod 名、没图标。
 
-`HandlerInfoFiller` 挂在 `NEIRegisterHandlerInfosEvent` 上（NEI 在 `FMLLoadCompleteEvent`
-里、所有 handler 注册完之后才发），逐个检查，两种都补。图标来源按顺序：
+`HandlerInfoFiller` 不在 `NEIRegisterHandlerInfosEvent` 里直接干活——那个事件只代表
+handler info 表就绪，此时 NEI 的插件线程往往还没跑完（本包里实测晚了 **78 秒**），
+只能看到 init 阶段注册的十几个 handler。它改成轮询 `NEIClientConfig.isLoaded()`
+（= `mainNEIConfigLoaded && pluginNEIConfigLoaded`），一旦 NEI 真正就绪就在客户端 tick 上补。
 
-1. **催化剂表**：`RecipeCatalysts` 里登记的机器方块。IE 电弧炉全部靠这条（`ieArcFurnace` →
+图标来源按顺序：
+
+1. **催化剂表**：`RecipeCatalysts` 里登记的机器方块。IE 电弧炉靠这条（`ieArcFurnace` →
    `ImmersiveEngineering:metalMultiblock:8`）；
-2. **注册名匹配**：从 handler 的 ID 或类名取一个词（`metallurgy.alloyer` → `alloyer`），
-   在方块/物品注册表里找名字匹配的，**只接受唯一命中**，否则放弃。Metallurgy 的
-   alloyer/forge/abstractor 靠这条。
+2. **注册名匹配**：从 handler 的 ID 或类名取词，在方块/物品注册表里找。匹配前两边都**归一化**——
+   小写、去掉 modid 前缀、去掉 `block/item/tile/machine` 前缀，所以
+   `EnderIOAddonsMagCharger` 和 `blockMagCharger` 都变成 `magcharger`。查找分三级
+   （精确 → 后缀 → 反向包含），每级都要求唯一命中；且**先只在 handler 所属 mod 的命名空间里找**
+   ——`ganyssurface` 和 `harvestcraft` 都有 `market`，不限定就会判成歧义。
 
-每个决定都写日志（`Added` / `Corrected` / 无来源），所以补错了能顺着日志查回来。
-没有图标的不会瞎猜——宁可保持文字 tab。
+mod 归属先按类的 code source 反查，查不到再从类名里找出现过的注册表命名空间
+（`ganymedes01.ganyssurface...MarketSalesHandler` → `ganyssurface`）。
+
+每个决定都写日志，所以补错了能顺着日志查回来。没有图标的不会瞎猜——宁可保持文字 tab。
+
+### 本包的实际结果
+
+109 个 handler：102 个本来就有图标，5 个补上，1 个修正，1 个保持文字。
+
+| handler | 结果 |
+|---|---|
+| `AlloyerHandler` / `ForgeHandler` | → `Metallurgy:alloyer` / `Metallurgy:forge` |
+| `MagChargerRecipeHandler` | → `enderioaddons:blockMagCharger` |
+| `OMCYieldHandler` / `MarketSalesHandler` | → `ganyssurface:organicMatterCompressor` / `ganyssurface:market` |
+| `NEIArcFurnaceHandlerAlloying` | 修正为 `ImmersiveEngineering:metalMultiblock:8`（原指向 TFC 物品） |
+| `TeaserRecipeHandler` | **保持文字，属正常**——它是说明页（`enderioaddons.nei.teaser=Info`），整个 jar 里没有任何 Teaser 方块 |
 
 ### 报告开关（默认关闭）
 
