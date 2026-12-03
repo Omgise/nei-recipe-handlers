@@ -83,6 +83,8 @@ public final class HandlerInfoFiller
      */
     private static final Map<String, String> MOD_IDS_BY_SOURCE = new HashMap<> ();
 
+    private static Set<String> REGISTRY_NAMESPACES;
+
     private HandlerInfoFiller ()
     {
     }
@@ -186,7 +188,7 @@ public final class HandlerInfoFiller
                 if (icon == null)
                 {
                     report.empty.add (describe (handler, handlerId, overlayId) + " (tried \""
-                        + tokenOf (handlerId, overlayId) + "\")");
+                        + tokenOf (handlerId, overlayId) + "\", mod " + modIdOf (handler) + ")");
                     continue;
                 }
 
@@ -328,6 +330,12 @@ public final class HandlerInfoFiller
      */
     private static String modIdOf (IRecipeHandler handler)
     {
+        String fromSource = modIdFromCodeSource (handler);
+        return fromSource != null ? fromSource : modIdFromClassName (handler);
+    }
+
+    private static String modIdFromCodeSource (IRecipeHandler handler)
+    {
         try
         {
             CodeSource codeSource = handler.getClass ().getProtectionDomain ().getCodeSource ();
@@ -355,6 +363,65 @@ public final class HandlerInfoFiller
         catch (Throwable t)
         {
             return null;
+        }
+    }
+
+    /**
+     * Fallback for when the class' code source doesn't lead anywhere (which is the
+     * case in at least one pack here): look for a registry namespace that appears in
+     * the handler's class name, e.g. {@code ganyssurface} in
+     * {@code ganymedes01.ganyssurface.integration.nei.MarketSalesHandler}. The longest
+     * match wins, so a namespace that is a prefix of another doesn't shadow it.
+     */
+    private static String modIdFromClassName (IRecipeHandler handler)
+    {
+        String classKey = handler.getClass ().getName ().toLowerCase (Locale.ROOT).replaceAll ("[^a-z0-9]", "");
+
+        String best = null;
+        for (String namespace : registryNamespaces ())
+        {
+            String namespaceKey = namespace.replaceAll ("[^a-z0-9]", "");
+            if (namespaceKey.length () < 3 || !classKey.contains (namespaceKey))
+                continue;
+            if (best == null || namespace.length () > best.length ())
+            {
+                best = namespace;
+            }
+        }
+
+        return best;
+    }
+
+    /**
+     * @return Every namespace used by a registered block or item
+     */
+    private static Set<String> registryNamespaces ()
+    {
+        if (REGISTRY_NAMESPACES == null)
+        {
+            Set<String> namespaces = new HashSet<> ();
+            collectNamespaces (Block.blockRegistry.getKeys (), namespaces);
+            collectNamespaces (Item.itemRegistry.getKeys (), namespaces);
+            REGISTRY_NAMESPACES = namespaces;
+        }
+        return REGISTRY_NAMESPACES;
+    }
+
+    private static void collectNamespaces (Collection<?> keys, Set<String> namespaces)
+    {
+        if (keys == null)
+            return;
+
+        for (Object key : keys)
+        {
+            if (key == null)
+                continue;
+            String registryName = key.toString ();
+            int separatorIndex = registryName.indexOf (':');
+            if (separatorIndex > 0)
+            {
+                namespaces.add (registryName.substring (0, separatorIndex).toLowerCase (Locale.ROOT));
+            }
         }
     }
 
