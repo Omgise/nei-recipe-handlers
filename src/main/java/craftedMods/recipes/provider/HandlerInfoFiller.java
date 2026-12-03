@@ -17,6 +17,7 @@
 package craftedMods.recipes.provider;
 
 import java.util.*;
+import java.util.function.Consumer;
 
 import org.apache.logging.log4j.Logger;
 
@@ -122,13 +123,15 @@ public final class HandlerInfoFiller
      * Registers a tab icon for every handler that has none, or whose icon item does
      * not exist in this pack.
      *
-     * @param event
-     *            The event NEI posts once its handler infos are loaded
+     * @param sink
+     *            Where the new handler infos go - {@code NEIRegisterHandlerInfosEvent::registerHandlerInfo}
+     *            while NEI is collecting them, or {@code GuiRecipeTab.handlerMap} when it
+     *            is called later
      * @param logger
      *            The logger to report to
      * @return What the pass did
      */
-    public static Report fillMissing (NEIRegisterHandlerInfosEvent event, Logger logger)
+    public static Report fillMissing (Consumer<HandlerInfo> sink, Logger logger)
     {
         Report report = new Report ();
         Collection<IRecipeHandler> handlers = collectRegisteredHandlers ();
@@ -182,8 +185,9 @@ public final class HandlerInfoFiller
                 int separatorIndex = registryName.indexOf (':');
                 String modId = separatorIndex > 0 ? registryName.substring (0, separatorIndex) : "minecraft";
 
-                event.registerHandlerInfo (handlerId, modNameOf (modId), modId,
-                    builder -> builder.setDisplayStack (icon));
+                HandlerInfo.Builder builder = new HandlerInfo.Builder (handlerId, modNameOf (modId), modId);
+                builder.setDisplayStack (icon);
+                sink.accept (builder.build ());
 
                 String line = describe (handler, handlerId, overlayId) + " -> " + registryName;
                 if (existing != null)

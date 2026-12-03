@@ -21,7 +21,9 @@ import java.io.*;
 import org.apache.logging.log4j.Logger;
 
 import codechicken.nei.*;
+import codechicken.nei.event.NEIConfigsLoadedEvent;
 import codechicken.nei.event.NEIRegisterHandlerInfosEvent;
+import codechicken.nei.recipe.GuiRecipeTab;
 import cpw.mods.fml.client.event.ConfigChangedEvent;
 import cpw.mods.fml.common.*;
 import cpw.mods.fml.common.Mod.*;
@@ -70,6 +72,20 @@ public class NEIRecipeHandlers
      * repeat an identical one.
      */
     private static String lastHandlerIconReport;
+
+    /**
+     * Whether NEI has loaded its handler infos (which happens before its plugins are
+     * loaded, so on its own this is not enough to enumerate the handlers).
+     */
+    private boolean handlerInfosReady = false;
+
+    /**
+     * Whether NEI's plugin loading thread has finished and registered the bulk of the
+     * handlers.
+     */
+    private boolean neiPluginsLoaded = false;
+
+    private boolean pendingHandlerIconFill = false;
 
     public NEIRecipeHandlersConfiguration getConfig ()
     {
@@ -260,27 +276,50 @@ public class NEIRecipeHandlers
 
     /**
      * NEI posts this once its handler infos are loaded (and again on a resource
-     * reload), which is the last chance to describe a handler's tab. Handlers whose
-     * mod never registered an icon end up with a text-only tab otherwise.
-     */
-    /**
-     * NEI posts this once its handler infos are loaded (and again on a resource
-     * reload), which is the last chance to describe a handler's tab. Handlers whose
-     * mod never registered an icon end up with a text-only tab otherwise.
+     * reload). It does <b>not</b> mean NEI is done: its plugins are loaded on a
+     * separate thread and register most of the handlers, which took another 50
+     * seconds in the pack this was written for.
      */
     @SubscribeEvent
     public void onRegisterHandlerInfos (NEIRegisterHandlerInfosEvent event)
     {
-        if (config.isDisabled ())
+        handlerInfosReady = true;
+        pendingHandlerIconFill = true;
+    }
+
+    /**
+     * Posted at the end of NEI's plugin loading thread, right after the catalyst table
+     * has been read. Only from here on are all handlers registered and their
+     * catalysts known.
+     */
+    @SubscribeEvent
+    public void onNeiConfigsLoaded (NEIConfigsLoadedEvent event)
+    {
+        neiPluginsLoaded = true;
+        pendingHandlerIconFill = true;
+    }
+
+    /**
+     * Fills in the missing tab icons, but only once NEI has both loaded its handler
+     * infos and finished registering handlers - enumerating earlier only sees the
+     * handful of handlers registered during the init phase. Runs on the client thread
+     * so it doesn't write into NEI's handler map from the plugin thread.
+     */
+    private void fillHandlerIcons ()
+    {
+        if (!handlerInfosReady || !neiPluginsLoaded)
             return;
 
-        HandlerInfoFiller.Report report = HandlerInfoFiller.fillMissing (event, logger);
+        pendingHandlerIconFill = false;
+
+        HandlerInfoFiller.Report report = HandlerInfoFiller
+            .fillMissing (info -> GuiRecipeTab.handlerMap.put (info.getHandlerName (), info), logger);
 
         if (!config.isLogHandlerIconReport ())
             return;
 
-        // A resource reload posts this event again; only log when the outcome actually
-        // changed, so F3+T doesn't fill the log with identical reports
+        // A resource reload triggers this again; only log when the outcome changed, so
+        // F3+T doesn't fill the log with identical reports
         String summary = report.handlerCount + "/" + report.alreadyOk + "/" + report.fixed () + "/"
             + report.empty.size ();
         if (!summary.equals (lastHandlerIconReport))
@@ -293,6 +332,11 @@ public class NEIRecipeHandlers
     @SubscribeEvent
     public void onTick (TickEvent.ClientTickEvent event)
     {
+        if (pendingHandlerIconFill && config != null && !config.isDisabled ())
+        {
+            fillHandlerIcons ();
+        }
+
         if (worldLoaded && Minecraft.getMinecraft ().theWorld != null
             && Minecraft.getMinecraft ().thePlayer != null)
         {
