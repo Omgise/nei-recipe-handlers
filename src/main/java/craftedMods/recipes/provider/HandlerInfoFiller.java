@@ -16,6 +16,8 @@
  ******************************************************************************/
 package craftedMods.recipes.provider;
 
+import java.io.File;
+import java.security.CodeSource;
 import java.util.*;
 import java.util.function.Consumer;
 
@@ -67,6 +69,19 @@ public final class HandlerInfoFiller
      * Below this length a registry name match is too likely to be a coincidence.
      */
     private static final int MIN_TOKEN_LENGTH = 4;
+
+    /**
+     * Prefixes mods commonly put in front of a block/item name, stripped before
+     * comparing so that {@code blockMagCharger} matches the token {@code magcharger}.
+     */
+    private static final String[] NAME_PREFIXES =
+    { "block", "item", "tile", "machine" };
+
+    /**
+     * Maps a class source (the mod jar) to the mod id, so the mod id only has to be
+     * resolved once per jar.
+     */
+    private static final Map<String, String> MOD_IDS_BY_SOURCE = new HashMap<> ();
 
     private HandlerInfoFiller ()
     {
@@ -189,7 +204,8 @@ public final class HandlerInfoFiller
                 builder.setDisplayStack (icon);
                 sink.accept (builder.build ());
 
-                String line = describe (handler, handlerId, overlayId) + " -> " + registryName;
+                String line = describe (handler, handlerId, overlayId) + " -> " + registryName + ":"
+                    + icon.getItemDamage ();
                 if (existing != null)
                 {
                     report.corrected.add (line + " (its handler info had an unusable icon)");
@@ -269,12 +285,77 @@ public final class HandlerInfoFiller
         if (token == null)
             return null;
 
-        ItemStack byName = findUniqueRegistryMatch (token);
+        String modId = modIdOf (handler);
+        ItemStack byName = findUniqueRegistryMatch (normalize (token, modId), modId);
         if (byName == null)
         {
             logger.debug ("No unique block or item is named like \"" + token + "\" (handler \"" + handlerId + "\")");
         }
         return byName;
+    }
+
+    /**
+     * Strips the mod id and the usual block/item prefixes so that
+     * {@code enderioaddonsmagcharger} and {@code blockMagCharger} both end up as
+     * {@code magcharger}.
+     */
+    private static String normalize (String name, String modId)
+    {
+        String normalized = name.toLowerCase (Locale.ROOT).replaceAll ("[^a-z0-9]", "");
+
+        if (modId != null)
+        {
+            String normalizedModId = modId.toLowerCase (Locale.ROOT).replaceAll ("[^a-z0-9]", "");
+            if (!normalizedModId.isEmpty () && normalized.startsWith (normalizedModId))
+            {
+                normalized = normalized.substring (normalizedModId.length ());
+            }
+        }
+
+        for (String prefix : NAME_PREFIXES)
+        {
+            if (normalized.startsWith (prefix) && normalized.length () > prefix.length ())
+            {
+                return normalized.substring (prefix.length ());
+            }
+        }
+
+        return normalized;
+    }
+
+    /**
+     * @return The mod id the handler class belongs to, or null if it can't be told
+     */
+    private static String modIdOf (IRecipeHandler handler)
+    {
+        try
+        {
+            CodeSource codeSource = handler.getClass ().getProtectionDomain ().getCodeSource ();
+            if (codeSource == null || codeSource.getLocation () == null)
+                return null;
+
+            String source = codeSource.getLocation ().toURI ().toString ();
+            if (MOD_IDS_BY_SOURCE.containsKey (source))
+                return MOD_IDS_BY_SOURCE.get (source);
+
+            String modId = null;
+            for (ModContainer container : Loader.instance ().getActiveModList ())
+            {
+                File containerSource = container.getSource ();
+                if (containerSource != null && containerSource.toURI ().toString ().equals (source))
+                {
+                    modId = container.getModId ();
+                    break;
+                }
+            }
+
+            MOD_IDS_BY_SOURCE.put (source, modId);
+            return modId;
+        }
+        catch (Throwable t)
+        {
+            return null;
+        }
     }
 
     /**
@@ -331,22 +412,57 @@ public final class HandlerInfoFiller
     }
 
     /**
-     * @return The single block (or item) whose registry name matches the token, or
-     *         null if there is no match or more than one
+     * How a registry name is compared against the token, in order of preference.
      */
-    private static ItemStack findUniqueRegistryMatch (String token)
+    private enum NameMatch
     {
-        ItemStack blockMatch = findUniqueMatch (token, true);
-        return blockMatch != null ? blockMatch : findUniqueMatch (token, false);
+        /** {@code market} matches {@code mod:market}. */
+        EXACT,
+        /** {@code alloyer} matches {@code mod:blockAlloyer}. */
+        SUFFIX,
+        /**
+         * The token ends with the path, e.g. {@code compressor} matches
+         * {@code mod:organicMatterCompressor}. The loosest of the three, so the longest
+         * match wins and a tie is treated as ambiguous.
+         */
+        REVERSED
     }
 
-    private static ItemStack findUniqueMatch (String token, boolean blocks)
+    /**
+     * @param token
+     *            The already normalized token to look for
+     * @param modId
+     *            The mod the handler belongs to, used to normalize the registry names
+     * @return The single block (or item) whose registry name matches the token, or
+     *         null if there is no match or the match is ambiguous
+     */
+    private static ItemStack findUniqueRegistryMatch (String token, String modId)
+    {
+        if (token == null || token.length () < MIN_TOKEN_LENGTH)
+            return null;
+
+        for (NameMatch match : NameMatch.values ())
+        {
+            ItemStack blockMatch = findMatch (token, modId, true, match);
+            if (blockMatch != null)
+                return blockMatch;
+
+            ItemStack itemMatch = findMatch (token, modId, false, match);
+            if (itemMatch != null)
+                return itemMatch;
+        }
+
+        return null;
+    }
+
+    private static ItemStack findMatch (String token, String modId, boolean blocks, NameMatch mode)
     {
         Collection<?> keys = blocks ? Block.blockRegistry.getKeys () : Item.itemRegistry.getKeys ();
         if (keys == null)
             return null;
 
-        Object match = null;
+        List<String> matches = new ArrayList<> ();
+
         for (Object key : keys)
         {
             if (key == null)
@@ -354,25 +470,68 @@ public final class HandlerInfoFiller
             String registryName = key.toString ();
             int separatorIndex = registryName.indexOf (':');
             String path = separatorIndex >= 0 ? registryName.substring (separatorIndex + 1) : registryName;
-            path = path.toLowerCase (Locale.ROOT);
+            path = normalize (path, modId);
 
-            if (!path.equals (token) && !path.endsWith (token))
-                continue;
-            if (match != null)
-                return null; // ambiguous
-            match = key;
+            boolean matchesThisWay;
+            switch (mode)
+            {
+                case EXACT:
+                    matchesThisWay = path.equals (token);
+                    break;
+                case SUFFIX:
+                    matchesThisWay = path.endsWith (token);
+                    break;
+                default:
+                    matchesThisWay = path.length () >= MIN_TOKEN_LENGTH && token.endsWith (path);
+                    break;
+            }
+
+            if (matchesThisWay)
+            {
+                matches.add (registryName);
+            }
         }
 
+        String match = pickMatch (matches, mode);
         if (match == null)
             return null;
 
-        Object object = blocks ? Block.blockRegistry.getObject (match.toString ())
-            : Item.itemRegistry.getObject (match.toString ());
+        Object object = blocks ? Block.blockRegistry.getObject (match) : Item.itemRegistry.getObject (match);
         if (object instanceof Block)
             return new ItemStack ((Block) object);
         if (object instanceof Item)
             return new ItemStack ((Item) object);
         return null;
+    }
+
+    /**
+     * @return The single match, or null when there is none or the choice would be a
+     *         guess
+     */
+    private static String pickMatch (List<String> matches, NameMatch mode)
+    {
+        if (matches.isEmpty ())
+            return null;
+        if (matches.size () == 1)
+            return matches.get (0);
+        if (mode != NameMatch.REVERSED)
+            return null;
+
+        // Several registry names are a suffix of the token (e.g. both "charger" and
+        // "magcharger"); the longest one is the specific one
+        String longest = null;
+        for (String candidate : matches)
+        {
+            if (longest == null || candidate.length () > longest.length ())
+            {
+                longest = candidate;
+            }
+            else if (candidate.length () == longest.length ())
+            {
+                return null; // two equally good candidates
+            }
+        }
+        return longest;
     }
 
     private static String registryNameOf (ItemStack stack)
