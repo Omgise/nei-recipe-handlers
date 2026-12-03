@@ -99,6 +99,22 @@ NEI 的画法：tab 外观来自 `HandlerInfo`，来源只有三个——NEI jar
 每个决定都写日志（`Added` / `Corrected` / 无来源），所以补错了能顺着日志查回来。
 没有图标的不会瞎猜——宁可保持文字 tab。
 
+### 报告开关（默认关闭）
+
+`config/neirecipehandlers.cfg` → `Log handler icon report`，默认 `false`，只在排查图标问题时才需要开。
+打开后每次启动打一份：
+
+```
+=== NEI handler icon report ===
+108 handlers, 88 already had an icon, 12 were filled in, 6 were corrected, 2 still have none
+  [filled]    com.teammetallurgy.metallurgy.nei.AlloyerHandler "Alloying" [id metallurgy.alloyer] -> Metallurgy:alloyer
+  [corrected] ...NEIArcFurnaceHandlerAlloying "Alloying" -> ImmersiveEngineering:metalMultiblock:8 (its handler info had an unusable icon)
+  [EMPTY]     ...MarketSalesHandler "Market" (tried "marketsales")
+```
+
+`[EMPTY]` 就是仍然没有图标的 tab，括号里是它试过的名字——照着补一条精确映射即可。
+只在结果有变化时才重新打印，所以 F3+T 重载不会刷屏。
+
 ## 六、还没补的模组
 
 `mods/` 下 212 个 jar 里，20 个已经自带 NEI 处理器，其余 192 个没有。
