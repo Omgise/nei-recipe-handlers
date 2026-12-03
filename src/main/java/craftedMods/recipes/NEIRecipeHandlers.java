@@ -21,6 +21,7 @@ import java.io.*;
 import org.apache.logging.log4j.Logger;
 
 import codechicken.nei.*;
+import codechicken.nei.event.NEIRegisterHandlerInfosEvent;
 import cpw.mods.fml.client.event.ConfigChangedEvent;
 import cpw.mods.fml.common.*;
 import cpw.mods.fml.common.Mod.*;
@@ -249,6 +250,21 @@ public class NEIRecipeHandlers
     public void onWorldLoad (WorldEvent.Load event)
     {
         worldLoaded = true;
+    }
+
+    /**
+     * NEI posts this once its handler infos are loaded (and again on a resource
+     * reload), which is the last chance to describe a handler's tab. Handlers whose
+     * mod never registered an icon end up with a text-only tab otherwise.
+     */
+    @SubscribeEvent
+    public void onRegisterHandlerInfos (NEIRegisterHandlerInfosEvent event)
+    {
+        if (config.isDisabled ())
+            return;
+
+        int filled = HandlerInfoFiller.fillMissing (event, logger);
+        logger.info ("Added a NEI tab icon for " + filled + " handler(s) which had no handler info");
     }
 
     @SubscribeEvent

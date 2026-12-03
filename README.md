@@ -73,7 +73,33 @@ FastClasspathScanner 2.21 会被 shadow 进 jar（不重定位、不裁剪），
 |---|---|---|
 | Garden Cloche Backport (`gardencloche`) | `gardencloche.cloche` | `GardenClocheRegistry.plantHandlers` 里每一组种子/土壤/产物；该模组从不向 NEI 暴露配方 |
 
-## 五、还没补的模组
+## 五、分类图标的补全（HandlerInfoFiller）
+
+NEI 的画法：tab 外观来自 `HandlerInfo`，来源只有三个——NEI jar 里的
+`assets/nei/csv/handlers.csv`、`registerHandlerInfo` IMC、以及 `NEIRegisterHandlerInfosEvent`。
+都没有就退化成纯文字 tab。
+
+整合包里出问题的是两种：
+
+1. **压根没有 HandlerInfo**，比如 `com.teammetallurgy.metallurgy.nei.AlloyerHandler`，
+   悬停显示 `Unknown`；
+2. **有 HandlerInfo，但图标指向的物品在这个包里不存在**。NEI 自带的 CSV 是给 GTNH 写的，
+   例如 Immersive Engineering 电弧炉那一排指向 `terrafirmacraftplus:item.Bronze Ingot`——
+   这个包没有 TFC，`setItem` 静默失败，于是有 mod 名、没图标。
+
+`HandlerInfoFiller` 挂在 `NEIRegisterHandlerInfosEvent` 上（NEI 在 `FMLLoadCompleteEvent`
+里、所有 handler 注册完之后才发），逐个检查，两种都补。图标来源按顺序：
+
+1. **催化剂表**：`RecipeCatalysts` 里登记的机器方块。IE 电弧炉全部靠这条（`ieArcFurnace` →
+   `ImmersiveEngineering:metalMultiblock:8`）；
+2. **注册名匹配**：从 handler 的 ID 或类名取一个词（`metallurgy.alloyer` → `alloyer`），
+   在方块/物品注册表里找名字匹配的，**只接受唯一命中**，否则放弃。Metallurgy 的
+   alloyer/forge/abstractor 靠这条。
+
+每个决定都写日志（`Added` / `Corrected` / 无来源），所以补错了能顺着日志查回来。
+没有图标的不会瞎猜——宁可保持文字 tab。
+
+## 六、还没补的模组
 
 `mods/` 下 212 个 jar 里，20 个已经自带 NEI 处理器，其余 192 个没有。
 其中绝大多数是性能/界面/前置模组，不需要分类。真正「有机器、但 NEI 里看不见」的候选：
