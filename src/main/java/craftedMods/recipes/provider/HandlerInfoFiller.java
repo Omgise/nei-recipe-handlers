@@ -53,8 +53,9 @@ import net.minecraft.item.ItemStack;
  * <li>a block or item whose registry name matches the handler's name, used only when
  * the match is unique.</li>
  * </ol>
- * Nothing is guessed silently: every decision is logged, so a wrong icon can be
- * traced back from the log.
+ * Nothing is guessed silently: the returned {@link Report} names every handler that
+ * was filled in, every one that was corrected and every one that is still without an
+ * icon, so a wrong or missing icon can be traced straight from the log.
  *
  * @author Omgise (unofficial GTNH-support branch)
  */
@@ -71,6 +72,53 @@ public final class HandlerInfoFiller
     }
 
     /**
+     * What the pass did, for logging.
+     */
+    public static final class Report
+    {
+
+        public int handlerCount;
+        public int alreadyOk;
+        public final List<String> filled = new ArrayList<> ();
+        public final List<String> corrected = new ArrayList<> ();
+        public final List<String> empty = new ArrayList<> ();
+
+        /**
+         * @return How many handler infos were added or corrected
+         */
+        public int fixed ()
+        {
+            return filled.size () + corrected.size ();
+        }
+
+        public void log (Logger logger)
+        {
+            logger.info ("=== NEI handler icon report ===");
+            logger.info (handlerCount + " handlers, " + alreadyOk + " already had an icon, " + filled.size ()
+                + " were filled in, " + corrected.size () + " were corrected, " + empty.size ()
+                + " still have none");
+
+            for (String line : filled)
+            {
+                logger.info ("  [filled]    " + line);
+            }
+            for (String line : corrected)
+            {
+                logger.info ("  [corrected] " + line);
+            }
+            for (String line : empty)
+            {
+                logger.info ("  [EMPTY]     " + line);
+            }
+
+            if (!empty.isEmpty ())
+            {
+                logger.info ("The [EMPTY] entries are the tabs that render without an icon.");
+            }
+        }
+    }
+
+    /**
      * Registers a tab icon for every handler that has none, or whose icon item does
      * not exist in this pack.
      *
@@ -78,14 +126,13 @@ public final class HandlerInfoFiller
      *            The event NEI posts once its handler infos are loaded
      * @param logger
      *            The logger to report to
-     * @return How many handler infos were added or corrected
+     * @return What the pass did
      */
-    public static int fillMissing (NEIRegisterHandlerInfosEvent event, Logger logger)
+    public static Report fillMissing (NEIRegisterHandlerInfosEvent event, Logger logger)
     {
+        Report report = new Report ();
         Collection<IRecipeHandler> handlers = collectRegisteredHandlers ();
         Set<String> visited = new HashSet<> ();
-        int fixed = 0;
-        int unresolved = 0;
 
         for (IRecipeHandler handler : handlers)
         {
@@ -104,72 +151,72 @@ public final class HandlerInfoFiller
             if (handlerId == null || handlerId.isEmpty () || !visited.add (handlerId))
                 continue;
 
+            report.handlerCount++;
+
             try
             {
                 HandlerInfo existing = findExistingInfo (handler, handlerId);
                 if (existing != null && existing.hasImageOrItem ())
-                    continue; // already has a working icon
-
-                if (fillOne (event, handler, handlerId, existing, logger))
                 {
-                    fixed++;
+                    report.alreadyOk++;
+                    continue;
+                }
+
+                String overlayId = overlayIdOf (handler);
+                ItemStack icon = findIcon (handler, handlerId, overlayId, logger);
+
+                if (icon == null)
+                {
+                    report.empty.add (describe (handler, handlerId, overlayId) + " (tried \""
+                        + tokenOf (handlerId, overlayId) + "\")");
+                    continue;
+                }
+
+                String registryName = registryNameOf (icon);
+                if (registryName == null)
+                {
+                    report.empty.add (describe (handler, handlerId, overlayId) + " (icon has no registry name)");
+                    continue;
+                }
+
+                int separatorIndex = registryName.indexOf (':');
+                String modId = separatorIndex > 0 ? registryName.substring (0, separatorIndex) : "minecraft";
+
+                event.registerHandlerInfo (handlerId, modNameOf (modId), modId,
+                    builder -> builder.setDisplayStack (icon));
+
+                String line = describe (handler, handlerId, overlayId) + " -> " + registryName;
+                if (existing != null)
+                {
+                    report.corrected.add (line + " (its handler info had an unusable icon)");
                 }
                 else
                 {
-                    unresolved++;
+                    report.filled.add (line);
                 }
             }
             catch (Throwable t)
             {
+                report.empty.add (describe (handler, handlerId, null) + " (error: " + t + ")");
                 logger.warn ("Couldn't work out a NEI tab icon for the handler \"" + handlerId + "\"", t);
             }
         }
 
-        if (unresolved > 0)
+        return report;
+    }
+
+    private static String describe (IRecipeHandler handler, String handlerId, String overlayId)
+    {
+        String title;
+        try
         {
-            logger.info (unresolved + " handler(s) have no icon source at all and keep their text tab");
+            title = handler.getRecipeName ();
         }
-
-        return fixed;
-    }
-
-    /**
-     * @return The handler info NEI currently has for the handler, or null
-     */
-    private static HandlerInfo findExistingInfo (IRecipeHandler handler, String handlerId)
-    {
-        // Mirrors GuiRecipeTab#getHandlerInfo: the class name is looked up first, the
-        // overlay identifier only as a fallback
-        String overlayId = handler instanceof TemplateRecipeHandler ? handler.getOverlayIdentifier () : null;
-        return GuiRecipeTab.getHandlerInfo (handlerId, overlayId);
-    }
-
-    /**
-     * Works out an icon for a handler and registers it.
-     *
-     * @param existing
-     *            The handler info NEI had before, null if it had none
-     * @return Whether an icon was registered
-     */
-    private static boolean fillOne (NEIRegisterHandlerInfosEvent event, IRecipeHandler handler, String handlerId,
-        HandlerInfo existing, Logger logger)
-    {
-        String overlayId = handler instanceof TemplateRecipeHandler ? handler.getOverlayIdentifier () : null;
-        ItemStack icon = findIcon (handler, handlerId, overlayId, logger);
-        if (icon == null)
-            return false;
-
-        String registryName = registryNameOf (icon);
-        if (registryName == null)
-            return false;
-
-        int separatorIndex = registryName.indexOf (':');
-        String modId = separatorIndex > 0 ? registryName.substring (0, separatorIndex) : "minecraft";
-
-        event.registerHandlerInfo (handlerId, modNameOf (modId), modId, builder -> builder.setDisplayStack (icon));
-        logger.info ((existing != null ? "Corrected" : "Added") + " the NEI tab icon of the handler \"" + handlerId
-            + "\" (" + handler.getRecipeName () + ") to " + registryName);
-        return true;
+        catch (Throwable t)
+        {
+            title = "<title unavailable>";
+        }
+        return handlerId + " \"" + title + "\"" + (overlayId != null ? " [id " + overlayId + "]" : "");
     }
 
     /**
@@ -191,6 +238,21 @@ public final class HandlerInfoFiller
         {
             target.addAll (source);
         }
+    }
+
+    private static String overlayIdOf (IRecipeHandler handler)
+    {
+        return handler instanceof TemplateRecipeHandler ? handler.getOverlayIdentifier () : null;
+    }
+
+    /**
+     * @return The handler info NEI currently has for the handler, or null
+     */
+    private static HandlerInfo findExistingInfo (IRecipeHandler handler, String handlerId)
+    {
+        // Mirrors GuiRecipeTab#getHandlerInfo: the class name is looked up first, the
+        // overlay identifier only as a fallback
+        return GuiRecipeTab.getHandlerInfo (handlerId, overlayIdOf (handler));
     }
 
     private static ItemStack findIcon (IRecipeHandler handler, String handlerId, String overlayId, Logger logger)

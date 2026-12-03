@@ -30,6 +30,7 @@ public class NEIRecipeHandlersConfiguration
     private boolean complicatedStaticRecipeLoadingCacheEnabled = true;
     private int classDiscovererThreadTimeout = 10000;
     private boolean disabled = false;
+    private boolean logHandlerIconReport = true;
 
     public NEIRecipeHandlersConfiguration (File configFile)
     {
@@ -60,6 +61,9 @@ public class NEIRecipeHandlersConfiguration
         disabled = configFile.getBoolean ("Disable NEI integration", Configuration.CATEGORY_GENERAL,
             disabled,
             "If you want to disable NEI integration without removing the mod from your mods folder, you can do it by setting this property to true. This does not disable the version checker.");
+        logHandlerIconReport = configFile.getBoolean ("Log handler icon report", Configuration.CATEGORY_GENERAL,
+            logHandlerIconReport,
+            "Logs which NEI recipe tabs have no icon after the handler info pass, and which icon was chosen for the ones that were filled in. Enable this if a tab is missing its icon - the log then names the handler and what was tried.");
 
         if (configFile.hasChanged ())
         {
@@ -100,6 +104,11 @@ public class NEIRecipeHandlersConfiguration
     public boolean isDisabled ()
     {
         return disabled;
+    }
+
+    public boolean isLogHandlerIconReport ()
+    {
+        return logHandlerIconReport;
     }
 
 }

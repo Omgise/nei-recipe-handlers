@@ -65,6 +65,12 @@ public class NEIRecipeHandlers
 
     private boolean worldLoaded = false;
 
+    /**
+     * The summary of the last logged handler icon report, so a resource reload doesn't
+     * repeat an identical one.
+     */
+    private static String lastHandlerIconReport;
+
     public NEIRecipeHandlersConfiguration getConfig ()
     {
         return config;
@@ -257,14 +263,31 @@ public class NEIRecipeHandlers
      * reload), which is the last chance to describe a handler's tab. Handlers whose
      * mod never registered an icon end up with a text-only tab otherwise.
      */
+    /**
+     * NEI posts this once its handler infos are loaded (and again on a resource
+     * reload), which is the last chance to describe a handler's tab. Handlers whose
+     * mod never registered an icon end up with a text-only tab otherwise.
+     */
     @SubscribeEvent
     public void onRegisterHandlerInfos (NEIRegisterHandlerInfosEvent event)
     {
         if (config.isDisabled ())
             return;
 
-        int filled = HandlerInfoFiller.fillMissing (event, logger);
-        logger.info ("Added a NEI tab icon for " + filled + " handler(s) which had no handler info");
+        HandlerInfoFiller.Report report = HandlerInfoFiller.fillMissing (event, logger);
+
+        if (!config.isLogHandlerIconReport ())
+            return;
+
+        // A resource reload posts this event again; only log when the outcome actually
+        // changed, so F3+T doesn't fill the log with identical reports
+        String summary = report.handlerCount + "/" + report.alreadyOk + "/" + report.fixed () + "/"
+            + report.empty.size ();
+        if (!summary.equals (lastHandlerIconReport))
+        {
+            lastHandlerIconReport = summary;
+            report.log (logger);
+        }
     }
 
     @SubscribeEvent
