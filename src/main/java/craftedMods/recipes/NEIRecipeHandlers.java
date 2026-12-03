@@ -21,7 +21,6 @@ import java.io.*;
 import org.apache.logging.log4j.Logger;
 
 import codechicken.nei.*;
-import codechicken.nei.event.NEIConfigsLoadedEvent;
 import codechicken.nei.event.NEIRegisterHandlerInfosEvent;
 import codechicken.nei.recipe.GuiRecipeTab;
 import cpw.mods.fml.client.event.ConfigChangedEvent;
@@ -79,13 +78,9 @@ public class NEIRecipeHandlers
      */
     private boolean handlerInfosReady = false;
 
-    /**
-     * Whether NEI's plugin loading thread has finished and registered the bulk of the
-     * handlers.
-     */
-    private boolean neiPluginsLoaded = false;
+    private boolean iconFillDone = false;
 
-    private boolean pendingHandlerIconFill = false;
+    private int ticksSinceHandlerInfos = 0;
 
     public NEIRecipeHandlersConfiguration getConfig ()
     {
@@ -284,33 +279,28 @@ public class NEIRecipeHandlers
     public void onRegisterHandlerInfos (NEIRegisterHandlerInfosEvent event)
     {
         handlerInfosReady = true;
-        pendingHandlerIconFill = true;
+        iconFillDone = false;
+        ticksSinceHandlerInfos = 0;
     }
 
     /**
-     * Posted at the end of NEI's plugin loading thread, right after the catalyst table
-     * has been read. Only from here on are all handlers registered and their
-     * catalysts known.
-     */
-    @SubscribeEvent
-    public void onNeiConfigsLoaded (NEIConfigsLoadedEvent event)
-    {
-        neiPluginsLoaded = true;
-        pendingHandlerIconFill = true;
-    }
-
-    /**
-     * Fills in the missing tab icons, but only once NEI has both loaded its handler
-     * infos and finished registering handlers - enumerating earlier only sees the
-     * handful of handlers registered during the init phase. Runs on the client thread
-     * so it doesn't write into NEI's handler map from the plugin thread.
+     * Fills in the missing tab icons, but only once NEI is actually ready -
+     * {@link NEIClientConfig#isLoaded()} is false until the plugin thread has
+     * registered the handlers and read the catalyst table. Enumerating earlier only
+     * sees the handful of handlers registered during the init phase.
+     * <p>
+     * This is polled instead of reacting to {@code NEIConfigsLoadedEvent} because that
+     * event is only posted if the plugin thread reaches its end; if it is still busy
+     * (or stalls) nothing would ever be filled in.
      */
     private void fillHandlerIcons ()
     {
-        if (!handlerInfosReady || !neiPluginsLoaded)
+        if (!handlerInfosReady || iconFillDone || !NEIClientConfig.isLoaded ())
+        {
             return;
+        }
 
-        pendingHandlerIconFill = false;
+        iconFillDone = true;
 
         HandlerInfoFiller.Report report = HandlerInfoFiller
             .fillMissing (info -> GuiRecipeTab.handlerMap.put (info.getHandlerName (), info), logger);
@@ -332,9 +322,24 @@ public class NEIRecipeHandlers
     @SubscribeEvent
     public void onTick (TickEvent.ClientTickEvent event)
     {
-        if (pendingHandlerIconFill && config != null && !config.isDisabled ())
+        if (handlerInfosReady && !iconFillDone)
         {
-            fillHandlerIcons ();
+            if (config != null && config.isDisabled ())
+            {
+                iconFillDone = true;
+            }
+            else
+            {
+                fillHandlerIcons ();
+
+                // Tell the user why the report is still missing instead of staying silent
+                if (!iconFillDone && ++ticksSinceHandlerInfos % 1200 == 0)
+                {
+                    logger.info ("NEI has not finished loading its plugins after "
+                        + ticksSinceHandlerInfos / 20
+                        + " seconds; the recipe tab icons will be filled in as soon as it does");
+                }
+            }
         }
 
         if (worldLoaded && Minecraft.getMinecraft ().theWorld != null
