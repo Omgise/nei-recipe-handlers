@@ -17,3 +17,4 @@ neiRecipeHandlers.versionChecker.notification.chat.changelog.tooltip=Click to sh
 neiRecipeHandlers.recipeViewer.defaultTooltip=Show All Recipes
 
 neiRecipeHandlers.handler.vanilla.craftingTable.name=Vanilla Crafting
+neiRecipeHandlers.recipeHandler.gardencloche.cloche.name=Garden Cloche

@@ -29,6 +29,10 @@ import codechicken.nei.ItemList;
 import craftedMods.recipes.NEIRecipeHandlers;
 import craftedMods.recipes.api.*;
 import craftedMods.recipes.utils.NEIRecipeHandlersUtils;
+import cpw.mods.fml.common.Loader;
+import cpw.mods.fml.common.ModContainer;
+import cpw.mods.fml.common.event.FMLInterModComms;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.*;
 import net.minecraftforge.common.config.Configuration;
@@ -59,9 +63,73 @@ public class RecipeHandlerManager
         this.discoveredClasses = discoveredClasses;
     }
 
-    public void init (boolean useCache, Collection<RecipeHandler<?>> initialHandlers)
+    /**
+     * Discovers and registers all recipe handlers, then tells GTNH's NEI fork which
+     * icon each of them uses. This has to happen in the init phase (and not in
+     * postInit like the recipe loading), because NEI builds its handler list - and
+     * therefore needs the handler infos - before the static recipes are available.
+     *
+     * @param initialHandlers
+     *            Handlers which are always registered (e.g. the vanilla crafting
+     *            table handler)
+     */
+    public void preLoadHandlers (Collection<RecipeHandler<?>> initialHandlers)
     {
         discoverRecipeHandlersInClasspath (initialHandlers);
+        recipeHandlers.values ().forEach (this::registerHandlerInfoForGTNH);
+    }
+
+    /**
+     * Sends the {@code registerHandlerInfo} IMC message to NEI so the handler gets a
+     * tab icon. The mod the icon belongs to is used as the handler's mod, which is
+     * what NEI uses for grouping and for the {@code @modname->item} search syntax.
+     *
+     * @param handler
+     *            The handler to register the icon of
+     */
+    private void registerHandlerInfoForGTNH (RecipeHandler<?> handler)
+    {
+        Optional<ItemStack> icon = handler.getIcon ();
+        if (!icon.isPresent ())
+            return;
+
+        ItemStack iconStack = icon.get ();
+        if (iconStack == null || iconStack.getItem () == null)
+        {
+            NEIRecipeHandlers.mod.getLogger ().warn ("Handler \"" + handler.getUnlocalizedName ()
+                + "\" has an icon stack with a null item and will not get a NEI tab icon");
+            return;
+        }
+
+        Object rawRegistryName = Item.itemRegistry.getNameForObject (iconStack.getItem ());
+        if (rawRegistryName == null)
+        {
+            NEIRecipeHandlers.mod.getLogger ().warn ("Handler \"" + handler.getUnlocalizedName ()
+                + "\" has an icon stack with an unregistered item and will not get a NEI tab icon");
+            return;
+        }
+
+        // The registry name is "modid:itemname"
+        String registryName = rawRegistryName.toString ();
+        int separatorIndex = registryName.indexOf (':');
+        String modId = separatorIndex > 0 ? registryName.substring (0, separatorIndex) : "minecraft";
+        ModContainer modContainer = Loader.instance ().getIndexedModList ().get (modId);
+        String modName = modContainer != null ? modContainer.getName () : modId;
+
+        NBTTagCompound message = new NBTTagCompound ();
+        message.setString ("handler", handler.getUnlocalizedName ());
+        message.setString ("modId", modId);
+        message.setString ("modName", modName);
+        // Vanilla icons are registered under "minecraft", which is not a loaded mod -
+        // requiring it would make NEI drop the handler info again.
+        message.setBoolean ("modRequired", modContainer != null);
+        message.setString ("itemName", registryName + ":" + iconStack.getItemDamage ());
+
+        FMLInterModComms.sendMessage ("NotEnoughItems", "registerHandlerInfo", message);
+    }
+
+    public void init (boolean useCache)
+    {
         if (!recipeHandlers.isEmpty ())
         {
             loadRecipeHandlers ();

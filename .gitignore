@@ -6,7 +6,13 @@
 .metadata
 /eclipse/
 /build/
-/libs/
+# /libs/ is tracked: it holds compile-only third-party jars used by the pack addons (not redistributed)
 /.classpath
 /.project
 /.settings/
+
+# GTNH convention build outputs
+/run/
+/build/
+.gradle/
+*.log

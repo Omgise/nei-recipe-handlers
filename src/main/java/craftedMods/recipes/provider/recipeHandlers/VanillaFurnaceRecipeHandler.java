@@ -26,6 +26,7 @@ import craftedMods.recipes.api.utils.RecipeHandlerRendererUtils.EnumProgressBarD
 import craftedMods.recipes.base.*;
 import net.minecraft.client.gui.inventory.*;
 import net.minecraft.init.Blocks;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.FurnaceRecipes;
 
@@ -40,6 +41,12 @@ public class VanillaFurnaceRecipeHandler extends AbstractMTRecipeHandler<Furnace
     public VanillaFurnaceRecipeHandler ()
     {
         super ("vanilla.furnace");
+    }
+
+    @Override
+    public Optional<ItemStack> getIcon ()
+    {
+        return Optional.of (new ItemStack (Item.getItemFromBlock (Blocks.furnace)));
     }
 
     @Override

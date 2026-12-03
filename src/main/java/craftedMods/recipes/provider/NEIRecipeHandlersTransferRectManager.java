@@ -372,7 +372,9 @@ public class NEIRecipeHandlersTransferRectManager
         Function<Triple<Integer, RecipeHandler<?>, RecipeHandler<?>>, T> toExecute, boolean innerHandlerEqualToHandler)
     {
         GuiRecipe guiRecipe = guiContainer;
-        IRecipeHandler currentHandler = guiRecipe.currenthandlers.get (guiRecipe.recipetype);
+        // GTNH's NEI fork keeps currenthandlers as a raw map, so the value has to be
+        // cast explicitly
+        IRecipeHandler currentHandler = (IRecipeHandler) guiRecipe.currenthandlers.get (guiRecipe.recipetype);
 
         if (currentHandler instanceof PluginRecipeHandler<?, ?>)
         {

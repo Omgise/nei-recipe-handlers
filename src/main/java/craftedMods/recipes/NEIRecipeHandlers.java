@@ -158,6 +158,12 @@ public class NEIRecipeHandlers
     @EventHandler
     public void onInit (FMLInitializationEvent event)
     {
+        if (!config.isDisabled ())
+        {
+            // Registers the recipe handlers together with their NEI tab icons. Has to
+            // run before NEI builds its handler list, so it can't wait for postInit.
+            neiIntegrationManager.init ();
+        }
     }
 
     @EventHandler
@@ -181,7 +187,7 @@ public class NEIRecipeHandlers
             }
         }
 
-        neiIntegrationManager.init (checkEnvironmentCache ());
+        neiIntegrationManager.postInit (checkEnvironmentCache ());
     }
 
     private boolean checkEnvironmentCache ()

@@ -22,7 +22,11 @@ import org.lwjgl.opengl.GL11;
 
 import codechicken.nei.PositionedStack;
 import codechicken.nei.api.*;
-import codechicken.nei.recipe.*;
+// No wildcard import for codechicken.nei.recipe: GTNH's NEI fork ships its own
+// codechicken.nei.recipe.Recipe, which would clash with craftedMods.recipes.api.Recipe.
+import codechicken.nei.recipe.DefaultOverlayHandler;
+import codechicken.nei.recipe.TemplateRecipeHandler;
+import codechicken.nei.recipe.TemplateRecipeHandler.CachedRecipe;
 import craftedMods.recipes.api.*;
 import craftedMods.recipes.api.utils.ItemStackSet;
 import net.minecraft.client.gui.inventory.GuiContainer;
@@ -56,6 +60,20 @@ public class PluginRecipeHandler<T extends RecipeHandler<U>, U extends Recipe> e
     public String getRecipeName ()
     {
         return this.innerHandler.getDisplayName ();
+    }
+
+    /**
+     * GTNH's NEI fork identifies handlers by their overlay identifier and prefers it
+     * over the handler's own ID. Upstream registers every handler under this single
+     * class, so without an override all of them would share one ID - and therefore
+     * one tab icon. Using the unlocalized name keeps them apart and matches the name
+     * used in the {@code registerHandlerInfo} message (see
+     * {@code RecipeHandlerManager#registerHandlerInfoForGTNH}).
+     */
+    @Override
+    public String getOverlayIdentifier ()
+    {
+        return this.innerHandler.getUnlocalizedName ();
     }
 
     @Override

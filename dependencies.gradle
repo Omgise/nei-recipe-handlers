@@ -1,0 +1,24 @@
+/*
+ * Dependencies of the unofficial GTNH-support branch.
+ *
+ * Upstream built against the long-dead chickenbones.net maven
+ * (CodeChickenCore 1.0.7.47 / NotEnoughItems 1.0.5.120). This branch targets the
+ * GTNH fork of NEI, which is what the modpack actually runs, and pulls it from
+ * the GTNH maven instead.
+ *
+ * NEI is part of the public API here (RecipeHandlerRenderer, ICraftingHandler, ...),
+ * so it has to be `api` rather than `compileOnly`.
+ */
+dependencies {
+    api("com.github.GTNewHorizons:NotEnoughItems:2.9.24-GTNH:dev")
+
+    // Upstream bundled FastClasspathScanner 2.21 straight into the jar (zipTree).
+    // Shadowing reproduces that; it must not be minimized or relocated because the
+    // library reflects over its own classes.
+    shadowImplementation("io.github.lukehutch:fast-classpath-scanner:2.21")
+
+    // --- Modpack addons (compile only, never shipped) ---
+    // Garden Cloche backport. The copy in libs/ is the MCP-named jar the pack ships,
+    // so no rfg.deobf step is needed.
+    compileOnly(files("libs/GardenClocheBackport-1.0.2.jar"))
+}

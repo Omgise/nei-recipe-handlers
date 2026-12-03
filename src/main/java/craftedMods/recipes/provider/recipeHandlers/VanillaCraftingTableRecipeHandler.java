@@ -26,6 +26,8 @@ import craftedMods.recipes.api.*;
 import craftedMods.recipes.api.utils.RecipeHandlerUtils;
 import craftedMods.recipes.base.*;
 import net.minecraft.client.gui.inventory.*;
+import net.minecraft.init.Blocks;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.*;
 import net.minecraft.util.StatCollector;
@@ -41,6 +43,12 @@ public class VanillaCraftingTableRecipeHandler extends CraftingGridRecipeHandler
     {
         super ("vanilla.craftingTable", CraftingManager.getInstance ()::getRecipeList);
         this.supportHandlers.addAll (supportHandlers);
+    }
+
+    @Override
+    public Optional<ItemStack> getIcon ()
+    {
+        return Optional.of (new ItemStack (Item.getItemFromBlock (Blocks.crafting_table)));
     }
 
     @Override

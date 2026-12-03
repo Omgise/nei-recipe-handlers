@@ -45,6 +45,13 @@ public class NEIIntegrationManager implements IResourceManagerReloadListener
     private final Logger logger;
     private final ClassDiscoverer discoverer;
 
+    /**
+     * The classes discovered in {@link #init()}. They are kept around because the
+     * recipe handlers (and their NEI tab icons) have to be registered in the init
+     * phase, while the actual recipe loading happens in the post-init phase.
+     */
+    private Map<Class<? extends Annotation>, Map<Class<?>, Set<Class<?>>>> discoveredClasses;
+
     private RecipeHandlerManager recipeHandlerManager;
 
     private Collection<ItemHidingHandler> itemHidingHandlers = new ArrayList<> ();
@@ -81,14 +88,38 @@ public class NEIIntegrationManager implements IResourceManagerReloadListener
         discoverer.discoverClassesAsync ();
     }
 
-    public void init (boolean useCachedRecipes)
+    public void init ()
     {
         try
         {
             long start = System.currentTimeMillis ();
 
-            Map<Class<? extends Annotation>, Map<Class<?>, Set<Class<?>>>> discoveredClasses = discoverer
-                .getDiscoveredClasses (config.getClassDiscovererThreadTimeout ());
+            discoveredClasses = discoverer.getDiscoveredClasses (config.getClassDiscovererThreadTimeout ());
+
+            recipeHandlerManager = new RecipeHandlerManager (config.getConfigFile (), discoveredClasses);
+
+            VanillaCraftingTableRecipeHandler vanillaRecipeHandler = new VanillaCraftingTableRecipeHandler (
+                NEIRecipeHandlersUtils.discoverRegisteredHandlers (discoveredClasses,
+                    VanillaCraftingTableRecipeHandlerSupport.class));
+
+            // Registers the handlers and their NEI tab icons; the recipes themselves
+            // are loaded in postInit
+            recipeHandlerManager.preLoadHandlers (Arrays.asList (vanillaRecipeHandler));
+
+            logger.info ("Pre-initialized the NEI configuration within "
+                + (System.currentTimeMillis () - start) + " ms");
+        }
+        catch (Exception e)
+        {
+            logger.error ("Couldn't pre-initialize the NEI configuration: ", e);
+        }
+    }
+
+    public void postInit (boolean useCachedRecipes)
+    {
+        try
+        {
+            long start = System.currentTimeMillis ();
 
             setupResourceHandlerHandlerResourcePack (discoveredClasses);
 
@@ -109,13 +140,7 @@ public class NEIIntegrationManager implements IResourceManagerReloadListener
                 NEIRecipeHandlersUtils.discoverRegisteredHandlers (discoveredClasses,
                     ItemStackComparisonHandler.class));
 
-            recipeHandlerManager = new RecipeHandlerManager (config.getConfigFile (), discoveredClasses);
-
-            VanillaCraftingTableRecipeHandler vanillaRecipeHandler = new VanillaCraftingTableRecipeHandler (
-                NEIRecipeHandlersUtils.discoverRegisteredHandlers (discoveredClasses,
-                    VanillaCraftingTableRecipeHandlerSupport.class));
-
-            recipeHandlerManager.init (useCachedRecipes, Arrays.asList (vanillaRecipeHandler));
+            recipeHandlerManager.init (useCachedRecipes);
 
             NEIRecipeHandlers.mod.getLogger ()
                 .info ("Enable item hiding handlers: " + config.isHideTechnicalBlocks ());

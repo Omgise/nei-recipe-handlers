@@ -111,7 +111,7 @@ public class ResourceHandlerResourcePack implements IResourcePack
     }
 
     @Override
-    public Set<?> getResourceDomains ()
+    public Set<String> getResourceDomains ()
     {
         return Collections.singleton (NEIRecipeHandlers.MODID);
     }

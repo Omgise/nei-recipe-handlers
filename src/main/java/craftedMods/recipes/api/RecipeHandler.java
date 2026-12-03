@@ -55,6 +55,25 @@ public interface RecipeHandler<T extends Recipe>
     public String getDisplayName ();
 
     /**
+     * The stack which NEI should display as the tab icon of this recipe category.
+     * <p>
+     * This is an addition of the unofficial GTNH-support branch (it is not part of
+     * upstream 1.1.0-BETA). GTNH's NEI fork lets handlers register a tab icon through
+     * the {@code registerHandlerInfo} IMC message, but that message has to be sent
+     * before NEI builds its handler list - see
+     * {@code RecipeHandlerManager#registerHandlerInfoForGTNH}. Handlers which don't
+     * override this method simply get no custom icon and NEI falls back to its
+     * default behaviour.
+     *
+     * @return The icon of the handler, or an empty optional if the handler doesn't
+     *         provide one
+     */
+    public default Optional<ItemStack> getIcon ()
+    {
+        return Optional.empty ();
+    }
+
+    /**
      * @return Whether all static recipes for this handler were loaded
      */
     public boolean areStaticRecipesLoaded ();
