@@ -441,13 +441,28 @@ public final class HandlerInfoFiller
         if (token == null || token.length () < MIN_TOKEN_LENGTH)
             return null;
 
+        // Prefer the handler's own mod: several mods ship a block with the same name
+        // (ganyssurface and harvestcraft both have a "market"), and comparing against
+        // every mod at once would make those look ambiguous
+        if (modId != null)
+        {
+            ItemStack ownModMatch = findInRegistries (token, modId, true);
+            if (ownModMatch != null)
+                return ownModMatch;
+        }
+
+        return findInRegistries (token, modId, false);
+    }
+
+    private static ItemStack findInRegistries (String token, String modId, boolean sameModOnly)
+    {
         for (NameMatch match : NameMatch.values ())
         {
-            ItemStack blockMatch = findMatch (token, modId, true, match);
+            ItemStack blockMatch = findMatch (token, modId, true, match, sameModOnly);
             if (blockMatch != null)
                 return blockMatch;
 
-            ItemStack itemMatch = findMatch (token, modId, false, match);
+            ItemStack itemMatch = findMatch (token, modId, false, match, sameModOnly);
             if (itemMatch != null)
                 return itemMatch;
         }
@@ -455,12 +470,14 @@ public final class HandlerInfoFiller
         return null;
     }
 
-    private static ItemStack findMatch (String token, String modId, boolean blocks, NameMatch mode)
+    private static ItemStack findMatch (String token, String modId, boolean blocks, NameMatch mode,
+        boolean sameModOnly)
     {
         Collection<?> keys = blocks ? Block.blockRegistry.getKeys () : Item.itemRegistry.getKeys ();
         if (keys == null)
             return null;
 
+        String namespacePrefix = modId != null ? modId.toLowerCase (Locale.ROOT) + ":" : null;
         List<String> matches = new ArrayList<> ();
 
         for (Object key : keys)
@@ -468,6 +485,11 @@ public final class HandlerInfoFiller
             if (key == null)
                 continue;
             String registryName = key.toString ();
+
+            if (sameModOnly && (namespacePrefix == null
+                || !registryName.toLowerCase (Locale.ROOT).startsWith (namespacePrefix)))
+                continue;
+
             int separatorIndex = registryName.indexOf (':');
             String path = separatorIndex >= 0 ? registryName.substring (separatorIndex + 1) : registryName;
             path = normalize (path, modId);
