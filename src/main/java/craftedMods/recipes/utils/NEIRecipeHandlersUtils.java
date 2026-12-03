@@ -250,8 +250,11 @@ public class NEIRecipeHandlersUtils
                             handler.getName (), handlerClass.getSimpleName ()));
                 }
             }
-            catch (Exception e)
+            catch (Throwable e)
             {
+                // Not just Exception: a handler for an optional mod throws a
+                // NoClassDefFoundError when that mod isn't installed, and one broken
+                // addon must not take the whole registration down.
                 NEIRecipeHandlers.mod.getLogger ()
                     .error ("Couldn't create an instance of class \"" + clazz.getName () + "\"", e);
             }
